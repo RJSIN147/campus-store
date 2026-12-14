@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { Category } from '@/types/category';
@@ -8,6 +9,8 @@ type CategoryCardProps = {
 };
 
 export default function CategoryCard({ category, onPress }: CategoryCardProps) {
+  const [imageFailed, setImageFailed] = useState(false);
+
   return (
     <Pressable
       style={({ pressed }) => [styles.card, pressed && styles.pressed]}
@@ -15,12 +18,19 @@ export default function CategoryCard({ category, onPress }: CategoryCardProps) {
       accessibilityRole="button"
       accessibilityLabel={`Browse ${category.name}`}>
       <View style={styles.imageFrame}>
-        <Image
-          source={{ uri: category.image }}
-          style={styles.image}
-          resizeMode="cover"
-          accessibilityLabel={`${category.name} category photo`}
-        />
+        {imageFailed ? (
+          <View style={styles.imageFallback}>
+            <Text style={styles.fallbackEmoji}>🏷️</Text>
+          </View>
+        ) : (
+          <Image
+            source={{ uri: category.image }}
+            style={styles.image}
+            resizeMode="cover"
+            accessibilityLabel={`${category.name} category photo`}
+            onError={() => setImageFailed(true)}
+          />
+        )}
       </View>
       <Text style={styles.name} numberOfLines={2}>
         {category.name}
@@ -49,6 +59,14 @@ const styles = StyleSheet.create({
   image: {
     width: '100%',
     height: '100%',
+  },
+  imageFallback: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fallbackEmoji: {
+    fontSize: 28,
   },
   name: {
     marginTop: 8,

@@ -1,22 +1,39 @@
+import { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import type { Product } from '@/data/products';
+import type { Product } from '@/types/product';
 
 type ProductCardProps = {
   product: Product;
   onAdd: (product: Product) => void;
 };
 
+// 60 → "60", 59.5 → "59.50"
+function formatPrice(price: number) {
+  return Number.isInteger(price) ? String(price) : price.toFixed(2);
+}
+
 export default function ProductCard({ product, onAdd }: ProductCardProps) {
+  // External image hosts can fail; show a readable fallback instead of a blank box
+  const [imageFailed, setImageFailed] = useState(false);
+
   return (
     <View style={styles.card}>
       <View style={styles.imageFrame}>
-        <Image
-          source={{ uri: product.image }}
-          style={styles.image}
-          resizeMode="cover"
-          accessibilityLabel={product.name}
-        />
+        {imageFailed ? (
+          <View style={styles.imageFallback}>
+            <Text style={styles.fallbackEmoji}>🛍️</Text>
+            <Text style={styles.fallbackText}>Image unavailable</Text>
+          </View>
+        ) : (
+          <Image
+            source={{ uri: product.image }}
+            style={styles.image}
+            resizeMode="cover"
+            accessibilityLabel={product.name}
+            onError={() => setImageFailed(true)}
+          />
+        )}
       </View>
 
       <View style={styles.body}>
@@ -26,7 +43,7 @@ export default function ProductCard({ product, onAdd }: ProductCardProps) {
         <Text style={styles.quantity}>{product.quantity}</Text>
 
         <View style={styles.footer}>
-          <Text style={styles.price}>₹{product.price}</Text>
+          <Text style={styles.price}>₹{formatPrice(product.price)}</Text>
           <Pressable
             style={({ pressed }) => [styles.addButton, pressed && styles.addPressed]}
             onPress={() => onAdd(product)}
@@ -57,6 +74,19 @@ const styles = StyleSheet.create({
   image: {
     width: '100%',
     height: '100%',
+  },
+  imageFallback: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fallbackEmoji: {
+    fontSize: 28,
+  },
+  fallbackText: {
+    marginTop: 4,
+    fontSize: 12,
+    color: '#5B6360',
   },
   body: {
     flex: 1,
