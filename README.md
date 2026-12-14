@@ -20,6 +20,7 @@ Open the app in Expo Go, an Android emulator or an iOS simulator. Type checking:
 | `assignment-1` | Static Home shell |
 | `assignment-2` | Controlled search and reusable category grid |
 | `assignment-3` | Stack and Tabs navigation with a dynamic category route |
+| `assignment-4` | Typed products, category filtering and a reusable ProductCard |
 
 ## Assignment 1: static Home shell
 
@@ -78,3 +79,26 @@ src/app/_layout.tsx          root Stack
 - [x] Home and Explore tabs still switch, and the category screen opens on the root Stack with a Back button.
 - [x] `/category/999` shows "Category not found". Back returns to Home.
 - [x] Search preview, clear button and the category grid from A1 and A2 still work.
+
+## Assignment 4: product data and reusable cards
+
+- **Product model.** `src/data/products.ts` exports:
+
+  ```ts
+  type Product = { id: string; categoryId: string; name: string; price: number; quantity: string; image: string };
+  ```
+
+  It contains 15 campus products, 3 in each of the 5 categories. Every `categoryId` matches a real `Category.id`.
+  - `price` is a number. The UI adds the ₹ symbol.
+  - `quantity` is the pack size (for example "Pack of 5" or "750 ml"), not stock.
+- **ProductCard.** `src/components/ProductCard.tsx` takes `product: Product` and `onAdd: (product: Product) => void`. It renders the image, the name (at most 2 lines), the pack size, the ₹ price and an ADD `Pressable`.
+- **Filtering.** The category screen runs `products.filter(product => product.categoryId === id)` and renders the result with `ScrollView` and `.map`, keyed by `product.id`, in a two-column `flexWrap` grid.
+- **ADD button.** ADD shows an `Alert` naming that product and saying the cart is coming soon. There is no cart state, counter or storage.
+- **Unknown IDs.** An unknown category ID still shows "Category not found".
+
+### Test checklist
+
+- [x] Each category shows only its own 3 products, and no product appears in the wrong category.
+- [x] ADD shows an alert with the right product name.
+- [x] Prices are numbers in the data and get the ₹ symbol only in the UI.
+- [x] `/category/999` still shows "Category not found".
