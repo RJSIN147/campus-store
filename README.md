@@ -91,6 +91,7 @@ One category has many products. Each product belongs to one category through `ca
 | `assignment-3` | Stack and Tabs navigation with a dynamic category route |
 | `assignment-4` | Typed products, category filtering and a reusable ProductCard |
 | `assignment-5` | Two-column FlatList catalogue with separate empty and not-found states |
+| `assignment-6` | Supabase project and relational schema |
 
 ## Assignment 1: static Home shell
 
@@ -198,3 +199,60 @@ src/app/_layout.tsx          root Stack
 | 8 | Back and tabs | Open a category, press Back, switch to Explore and back | Returns to Home; tabs still work; the search text is still there |
 
 Scenario 6 was checked with the temporary category, which was then removed, as the brief allows.
+
+## Assignment 6: the CampusStore database
+
+The catalogue is moving to a Supabase (PostgreSQL) backend. The app still reads its local arrays in this milestone.
+
+### Setup
+
+1. Create your own Supabase project.
+2. Inspect the Table Editor, SQL Editor and Data API settings.
+3. Enable the Data API. Turn off automatic exposure of new tables and turn on automatic RLS where those options are offered.
+4. In the SQL Editor, run [`database/schema.sql`](database/schema.sql) **once**.
+5. Run the blocks in [`database/constraint-tests.sql`](database/constraint-tests.sql) one at a time. Each block is rolled back, so it leaves nothing behind.
+
+### Schema
+
+```text
+category                               products
+──────────────────────────            ─────────────────────────────────────────────
+id          bigint  PK identity  ◄─┐  id            bigint  PK identity
+name        text    NOT NULL UNIQUE  └─ category_id   bigint  NOT NULL FK → category.id
+image       text    NOT NULL           name          text    NOT NULL
+created_at  timestamptz default now()  quantity      text    NOT NULL   (pack size)
+                                       price         numeric(10,2) NOT NULL CHECK (price >= 0)
+                                       image         text    NOT NULL
+                                       stock         integer NOT NULL DEFAULT 0 CHECK (stock >= 0)
+                                       is_available  boolean NOT NULL DEFAULT true
+                                       created_at    timestamptz default now()
+```
+
+**How the tables relate.** One category has many products, and each product belongs to exactly one category.
+
+- `products.category_id` is a foreign key to `category.id`, so a product can't point at a category that doesn't exist. No orphaned products are possible.
+- `ON DELETE RESTRICT` stops anyone deleting a category that still has products.
+- `ON UPDATE CASCADE` keeps references correct if a category ID ever changes.
+
+**Column choices.**
+
+- `price` is `numeric(10,2)`, so it can be used in calculations, and a `CHECK` rejects negative values.
+- `quantity` is text because it describes the pack size ("Pack of 5", "750 ml"). It is not a stock count.
+- `stock` and `is_available` are optional extras with safe defaults. `is_available` is used by the read policy in A8.
+
+**Security.** RLS is enabled on both tables, and no policies exist yet, so API clients can't read or write anything. The read-only policies arrive in A8.
+
+### Controlled constraint tests
+
+| Test | Expected result |
+|---|---|
+| Insert a category without an ID | A generated ID is returned |
+| Product with `name = NULL` | `23502` not-null violation |
+| Product with `price = -5` | `23514` check violation (`products_price_nonnegative`) |
+| Product with `category_id = 999999` | `23503` foreign-key violation |
+| Delete a category that has products (after seeding) | `23503` foreign-key violation (RESTRICT) |
+| Duplicate category name (after seeding) | `23505` unique violation |
+
+### Secrets
+
+`.env` is listed in `.gitignore`. `.env.example` holds only empty placeholders. No database password, secret or service-role key, or token is stored in this repository.
