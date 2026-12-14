@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Keyboard,
   Pressable,
@@ -12,11 +12,81 @@ import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import CategoryCard from '@/components/CategoryCard';
-import { categories, type Category } from '@/data/categories';
+import StatusView from '@/components/StatusView';
+import type { Category } from '@/types/category';
+import { supabase, SUPABASE_CONFIG_ERROR } from '../../../utils/supabase';
+
+// Shape of a row returned by .select('id,name,image'); id is a bigint number in the database
+type CategoryRow = {
+  id: number | string;
+  name: string;
+  image: string;
+};
 
 export default function HomeScreen() {
   const router = useRouter();
   const [searchQuery, setSearchQuery] = useState('');
+
+  const [categoryList, setCategoryList] = useState<Category[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [reloadCount, setReloadCount] = useState(0);
+
+  // Fetch categories once per mount (and again only when "Try again" bumps reloadCount)
+  useEffect(() => {
+    let active = true; // becomes false in cleanup so a late response is ignored
+
+    async function loadCategories() {
+      setLoading(true);
+      setError('');
+
+      if (!supabase) {
+        setCategoryList([]);
+        setError(SUPABASE_CONFIG_ERROR);
+        setLoading(false);
+        return;
+      }
+
+      try {
+        const { data, error: requestError } = await supabase
+          .from('category')
+          .select('id,name,image')
+          .order('id', { ascending: true });
+
+        if (!active) return;
+
+        if (requestError) {
+          setCategoryList([]);
+          setError(requestError.message);
+        } else {
+          const rows = (data ?? []) as CategoryRow[];
+          setCategoryList(
+            rows.map((row) => ({
+              id: String(row.id), // normalize numeric DB id for route params
+              name: row.name,
+              image: row.image,
+            })),
+          );
+        }
+      } catch (caught) {
+        if (!active) return;
+        setCategoryList([]);
+        setError(caught instanceof Error ? caught.message : 'Could not reach the catalogue.');
+      }
+
+      setLoading(false);
+    }
+
+    loadCategories();
+
+    return () => {
+      active = false;
+    };
+  }, [reloadCount]);
+
+  const retry = () => {
+    setReloadCount((count) => count + 1);
+  };
 
   const clearSearch = () => {
     setSearchQuery('');
@@ -100,13 +170,40 @@ export default function HomeScreen() {
             study, gear for the lab, bottles for the long day and essentials for your hostel room.
           </Text>
 
-          <View style={styles.categoryGrid}>
-            {categories.map((category) => (
-              <View key={category.id} style={styles.categoryCell}>
-                <CategoryCard category={category} onPress={handleCategoryPress} />
-              </View>
-            ))}
-          </View>
+          {loading ? (
+            <View style={styles.statusArea}>
+              <StatusView loading title="Loading categories…" />
+            </View>
+          ) : error ? (
+            <View style={styles.statusArea}>
+              <StatusView
+                tone="error"
+                emoji="⚠️"
+                title="Couldn't load categories"
+                message={error}
+                actionLabel="Try again"
+                onAction={retry}
+              />
+            </View>
+          ) : categoryList.length === 0 ? (
+            <View style={styles.statusArea}>
+              <StatusView
+                emoji="🗂️"
+                title="No categories yet"
+                message="The campus store hasn't published any categories. Check back soon."
+                actionLabel="Refresh"
+                onAction={retry}
+              />
+            </View>
+          ) : (
+            <View style={styles.categoryGrid}>
+              {categoryList.map((category) => (
+                <View key={category.id} style={styles.categoryCell}>
+                  <CategoryCard category={category} onPress={handleCategoryPress} />
+                </View>
+              ))}
+            </View>
+          )}
         </View>
 
         <View style={styles.noticeCard}>
@@ -259,6 +356,9 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 21,
     color: '#5B6360',
+  },
+  statusArea: {
+    marginTop: 18,
   },
   categoryGrid: {
     flexDirection: 'row',

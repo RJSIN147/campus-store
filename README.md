@@ -94,6 +94,7 @@ One category has many products. Each product belongs to one category through `ca
 | `assignment-6` | Supabase project and relational schema |
 | `assignment-7` | Seeded campus catalogue and SQL query exercises |
 | `assignment-8` | Read-only Data API secured with grants and RLS, tested in Postman |
+| `assignment-9` | Expo connected to Supabase; Home loads live categories |
 
 ## Assignment 1: static Home shell
 
@@ -364,3 +365,59 @@ Fill in the redacted results table in [`docs/evidence/a8-postman.md`](docs/evide
 - **Privileges (GRANT)** decide which *operations* a role may attempt. `anon` has `SELECT` only, so the PATCH fails before any row is considered.
 - **RLS policies** decide which *rows* a permitted operation can see. Even with `SELECT` granted, `anon` sees only rows where the policy is true, so unavailable products stay hidden. With RLS on and no policy, `anon` would see zero rows.
 - A successful query in the SQL Editor proves nothing about client access, because the editor runs as a privileged role. That's why the checks use `SET ROLE anon` and Postman with the publishable key.
+
+## Assignment 9: connect Expo and load live categories
+
+### Setup
+
+```bash
+npx expo install @supabase/supabase-js   # already in package.json
+cp .env.example .env                     # then fill in your own values
+npx expo start -c                        # restart so Expo re-reads .env
+```
+
+```env
+EXPO_PUBLIC_SUPABASE_URL=https://<your-project-ref>.supabase.co
+EXPO_PUBLIC_SUPABASE_KEY=sb_publishable_...   # publishable key ONLY
+```
+
+`.env` is git-ignored. Expo inlines `EXPO_PUBLIC_*` values into the app bundle, so never put a secret key there.
+
+### What changed
+
+- **Client.** [`utils/supabase.ts`](utils/supabase.ts) creates the client with `createClient(url, key)`.
+  - If either variable is missing it exports `null` along with a readable configuration message. Screens show that message instead of crashing.
+  - Session persistence is off because the app has no sign-in.
+- **Type.** `Category` now lives in [`src/types/category.ts`](src/types/category.ts).
+- **Home** (`src/app/(tabs)/index.tsx`):
+  - `useEffect` fetches `supabase.from('category').select('id,name,image').order('id')` once per mount. "Try again" and "Refresh" bump a counter in the dependency array to fetch again.
+  - Numeric database IDs become strings with `String(row.id)`, ready for `router.push`.
+  - An `active` flag is set to `false` in the effect cleanup. A response that arrives after unmount is ignored.
+  - Separate states for **loading** (spinner), **request error** (message and Try again) and **empty catalogue** (message and Refresh). Otherwise the reusable `CategoryCard` grid renders from fetched state.
+  - There is no fallback to local arrays.
+- **New component.** `StatusView` is a reusable component for loading, error and empty messages.
+- **Unchanged.** Search preview, clear button, tabs and `router.push` to `/category/[id]` all work as before.
+
+### Known limitation (intermediate checkpoint)
+
+The category screen **still reads the local A5 arrays** in `src/data/`. Their IDs (`'1'`–`'5'`) match the IDs that `database/seed.sql` generates in a fresh project, so tapping a live category opens the right local products.
+
+If your project generated different IDs, update the `id` values in `src/data/categories.ts` and the matching `categoryId` values in `src/data/products.ts` to match. A10 removes these files entirely.
+
+### Evidence
+
+The screenshots in [`docs/evidence/a9/`](docs/evidence/a9) were captured against a **local mock of the Supabase REST API** that serves the rows from `seed.sql`. Retake them against your own Supabase project for submission.
+
+| Missing `.env` | Live categories | Name edited in the DB, Home remounted | Empty response | Request failure |
+|---|---|---|---|---|
+| ![](docs/evidence/a9/missing-config.png) | ![](docs/evidence/a9/live-categories.png) | ![](docs/evidence/a9/edited-category-name.png) | ![](docs/evidence/a9/empty-catalogue.png) | ![](docs/evidence/a9/request-error.png) |
+
+### Test checklist
+
+- [x] Home loads categories from the API (the request log shows `select=id,name,image&order=id.asc`).
+- [x] After renaming *Bottles* to *Bottles & Flasks* in the data, reloading Home shows the new name with no source edit.
+- [x] Without `.env`, the configuration error appears and the app doesn't crash.
+- [x] A failed request shows the error message and Try again.
+- [x] An empty response shows "No categories yet".
+- [x] Tapping a live category still opens the matching local product list.
+- [x] No `.env` or secret key is committed (`git ls-files | grep .env` lists only `.env.example`).
