@@ -92,6 +92,7 @@ One category has many products. Each product belongs to one category through `ca
 | `assignment-4` | Typed products, category filtering and a reusable ProductCard |
 | `assignment-5` | Two-column FlatList catalogue with separate empty and not-found states |
 | `assignment-6` | Supabase project and relational schema |
+| `assignment-7` | Seeded campus catalogue and SQL query exercises |
 
 ## Assignment 1: static Home shell
 
@@ -212,6 +213,8 @@ The catalogue is moving to a Supabase (PostgreSQL) backend. The app still reads 
 4. In the SQL Editor, run [`database/schema.sql`](database/schema.sql) **once**.
 5. Run the blocks in [`database/constraint-tests.sql`](database/constraint-tests.sql) one at a time. Each block is rolled back, so it leaves nothing behind.
 
+Sample output from a local PostgreSQL run is in [`docs/evidence/a6-constraint-tests.txt`](docs/evidence/a6-constraint-tests.txt).
+
 ### Schema
 
 ```text
@@ -256,3 +259,49 @@ created_at  timestamptz default now()  quantity      text    NOT NULL   (pack si
 ### Secrets
 
 `.env` is listed in `.gitignore`. `.env.example` holds only empty placeholders. No database password, secret or service-role key, or token is stored in this repository.
+
+## Assignment 7: seed and query the catalogue
+
+### Seeding (manual insert plus batch insert, without duplicates)
+
+1. **Manual insert.** In Table Editor → `category` → Insert row, add **Stationery** with image `https://images.unsplash.com/photo-1513542789411-b6a5d4f31634?w=300`. Leave `id` and `created_at` at their defaults.
+2. **Batch insert.** Run [`database/seed.sql`](database/seed.sql).
+   - The seed skips Stationery because it already exists, then inserts the other 4 categories and 16 products.
+   - Products find their `category_id` by joining on the category **name**. No ID is hard-coded.
+   - The seed uses `WHERE NOT EXISTS`, so re-running it inserts nothing. It doesn't use `ON CONFLICT`, which would use up identity values and leave gaps in the IDs.
+
+| Category | Products |
+|---|---:|
+| Stationery | 4 |
+| Snacks | 3 (odd) |
+| Study Gear | 3 (odd) |
+| Bottles | 3 (odd) |
+| Room Essentials | 3 (odd) |
+| **Total** | **16** |
+
+All prices are numbers, and pack sizes are descriptive ("Pack of 5", "750 ml"). Every image URL is HTTPS.
+
+**Temporary image.** *Neon Highlighters* uses a placehold.co PNG labelled "(temporary)" until a real product photo is available.
+
+### Query exercises
+
+[`database/queries.sql`](database/queries.sql) answers each question with a separate query:
+
+| # | Question | Technique |
+|---|---|---|
+| Q1 | All categories, then all products | `SELECT … ORDER BY id` |
+| Q2 | Products in one category (Bottles) | `WHERE category_id = (SELECT id … WHERE name = 'Bottles')` |
+| Q3 | Case-insensitive partial name search | `name ILIKE '%bottle%'` |
+| Q4 | Products under ₹100, and all products by ascending price | `WHERE price < 100`, `ORDER BY price ASC` |
+| Q5 | Products with their category names | `JOIN category` |
+| Q6 | Products per category, including categories with none | `LEFT JOIN … GROUP BY … COUNT(p.id)` |
+| Q7 | Change one product's image, then check it | Preview with `SELECT`, `UPDATE … WHERE name AND category_id … RETURNING`, verify with `SELECT` |
+
+**Results** (full output in [`docs/evidence/a7-query-results.txt`](docs/evidence/a7-query-results.txt)):
+
+- **Q3** (`%bottle%`) returns 2 rows: Gym Shaker Bottle and Insulated Steel Bottle.
+- **Q4** returns 7 products under ₹100. The cheapest are Classic Salted Potato Chips and Packaged Drinking Water at ₹20, and the most expensive overall is the Laptop Backpack at ₹1299.
+- **Q6** returns Stationery 4, Snacks 3, Study Gear 3, Bottles 3, Room Essentials 3.
+- **Q7** reports `UPDATE 1`, and only *Packaged Drinking Water* changes.
+
+No bulk or destructive updates are run. These SQL files contain no credentials.
