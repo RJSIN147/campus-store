@@ -44,3 +44,6 @@ example
 
 # local env files (never commit real keys)
 .env
+
+# local AI/editor tool settings
+.claude/
