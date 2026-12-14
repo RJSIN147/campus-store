@@ -1,0 +1,160 @@
+-- Output of database/permissions.sql + database/role-tests.sql (Assignment 8)
+-- Local PostgreSQL 18 with Supabase-style anon/authenticated roles.
+-- Re-run both files in your Supabase SQL Editor for project evidence.
+
+SELECT grantee, table_name, string_agg(privilege_type, ', ' ORDER BY privilege_type) AS privileges
+FROM information_schema.role_table_grants
+WHERE table_schema = 'public'
+  AND table_name IN ('category', 'products')
+  AND grantee IN ('anon', 'authenticated', 'PUBLIC')
+GROUP BY grantee, table_name
+ORDER BY table_name, grantee;
+    grantee    | table_name | privileges 
+---------------+------------+------------
+ anon          | category   | SELECT
+ authenticated | category   | SELECT
+ anon          | products   | SELECT
+ authenticated | products   | SELECT
+(4 rows)
+
+SELECT tablename, policyname, roles, cmd, qual
+FROM pg_policies
+WHERE schemaname = 'public' AND tablename IN ('category', 'products');
+ tablename |             policyname             |        roles         |  cmd   |         qual          
+-----------+------------------------------------+----------------------+--------+-----------------------
+ category  | Public can read categories         | {anon,authenticated} | SELECT | true
+ products  | Public can read available products | {anon,authenticated} | SELECT | (is_available = true)
+(2 rows)
+
+REVOKE ALL PRIVILEGES ON TABLE public.category, public.products
+  FROM PUBLIC, anon, authenticated;
+REVOKE
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+GRANT
+GRANT SELECT ON TABLE public.category, public.products TO anon, authenticated;
+GRANT
+ALTER TABLE public.category ENABLE ROW LEVEL SECURITY;
+ALTER TABLE
+ALTER TABLE public.products ENABLE ROW LEVEL SECURITY;
+ALTER TABLE
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_policies
+    WHERE schemaname = 'public' AND tablename = 'category'
+      AND policyname = 'Public can read categories'
+  ) THEN
+    CREATE POLICY "Public can read categories"
+      ON public.category
+      FOR SELECT
+      TO anon, authenticated
+      USING (true);
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_policies
+    WHERE schemaname = 'public' AND tablename = 'products'
+      AND policyname = 'Public can read available products'
+  ) THEN
+    CREATE POLICY "Public can read available products"
+      ON public.products
+      FOR SELECT
+      TO anon, authenticated
+      USING (is_available = true);
+  END IF;
+END
+$$;
+DO
+SELECT tablename, rowsecurity
+FROM pg_tables
+WHERE schemaname = 'public' AND tablename IN ('category', 'products');
+ tablename | rowsecurity 
+-----------+-------------
+ category  | t
+ products  | t
+(2 rows)
+
+SELECT tablename, policyname, roles, cmd, qual
+FROM pg_policies
+WHERE schemaname = 'public' AND tablename IN ('category', 'products')
+ORDER BY tablename;
+ tablename |             policyname             |        roles         |  cmd   |         qual          
+-----------+------------------------------------+----------------------+--------+-----------------------
+ category  | Public can read categories         | {anon,authenticated} | SELECT | true
+ products  | Public can read available products | {anon,authenticated} | SELECT | (is_available = true)
+(2 rows)
+
+SELECT r.role_name, t.table_name,
+  has_table_privilege(r.role_name, t.table_name, 'SELECT') AS can_read,
+  has_table_privilege(r.role_name, t.table_name, 'INSERT') AS can_insert,
+  has_table_privilege(r.role_name, t.table_name, 'UPDATE') AS can_update,
+  has_table_privilege(r.role_name, t.table_name, 'DELETE') AS can_delete
+FROM (VALUES ('anon'), ('authenticated')) AS r(role_name)
+CROSS JOIN (VALUES ('public.category'), ('public.products')) AS t(table_name)
+ORDER BY r.role_name, t.table_name;
+   role_name   |   table_name    | can_read | can_insert | can_update | can_delete 
+---------------+-----------------+----------+------------+------------+------------
+ anon          | public.category | t        | f          | f          | f
+ anon          | public.products | t        | f          | f          | f
+ authenticated | public.category | t        | f          | f          | f
+ authenticated | public.products | t        | f          | f          | f
+(4 rows)
+
+
+-- role-tests.sql
+BEGIN;
+BEGIN
+SET LOCAL ROLE anon;
+SET
+SELECT COUNT(*) AS visible_categories FROM public.category;
+ visible_categories 
+--------------------
+                  5
+(1 row)
+
+SELECT COUNT(*) AS visible_products FROM public.products;
+ visible_products 
+------------------
+               16
+(1 row)
+
+ROLLBACK;
+ROLLBACK
+BEGIN;
+BEGIN
+SET LOCAL ROLE anon;
+SET
+UPDATE public.products SET price = price
+WHERE name = 'Black Gel Pens';
+psql:database/role-tests.sql:18: ERROR:  permission denied for table products
+ROLLBACK;
+ROLLBACK
+BEGIN;
+BEGIN
+SET LOCAL ROLE anon;
+SET
+INSERT INTO public.category (name, image)
+VALUES ('Should Fail', 'https://placehold.co/300x300/png?text=Fail');
+psql:database/role-tests.sql:25: ERROR:  permission denied for table category
+ROLLBACK;
+ROLLBACK
+BEGIN;
+BEGIN
+UPDATE public.products SET is_available = false WHERE name = 'Gym Shaker Bottle';
+UPDATE 1
+SET LOCAL ROLE anon;
+SET
+SELECT COUNT(*) AS visible_products_while_disabled FROM public.products;
+ visible_products_while_disabled 
+---------------------------------
+                              15
+(1 row)
+
+SELECT COUNT(*) AS shaker_visible FROM public.products WHERE name = 'Gym Shaker Bottle';
+ shaker_visible 
+----------------
+              0
+(1 row)
+
+ROLLBACK;
+ROLLBACK

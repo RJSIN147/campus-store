@@ -93,6 +93,7 @@ One category has many products. Each product belongs to one category through `ca
 | `assignment-5` | Two-column FlatList catalogue with separate empty and not-found states |
 | `assignment-6` | Supabase project and relational schema |
 | `assignment-7` | Seeded campus catalogue and SQL query exercises |
+| `assignment-8` | Read-only Data API secured with grants and RLS, tested in Postman |
 
 ## Assignment 1: static Home shell
 
@@ -305,3 +306,61 @@ All prices are numbers, and pack sizes are descriptive ("Pack of 5", "750 ml"). 
 - **Q7** reports `UPDATE 1`, and only *Packaged Drinking Water* changes.
 
 No bulk or destructive updates are run. These SQL files contain no credentials.
+
+## Assignment 8: secure and test the Data API
+
+### Keys: what belongs in the client
+
+| Credential | Where it lives | Why |
+|---|---|---|
+| Project URL (`https://<ref>.supabase.co`) | Client (`.env` → `EXPO_PUBLIC_SUPABASE_URL`) | It is only an address. |
+| Publishable key (`sb_publishable_…`) | Client (`EXPO_PUBLIC_SUPABASE_KEY`) | It identifies the project, not a user. Requests with it run as the `anon` role, so they get only what grants and RLS allow. |
+| Secret key (`sb_secret_…`) or legacy `service_role` | **Never in the app** | It bypasses RLS and has full table privileges. Anything in a mobile bundle can be extracted. |
+| Database password or connection string | **Never in the app** | It is a direct, privileged Postgres login meant for trusted servers. |
+
+### Configuration
+
+1. **Exposure.** In Data API settings, expose the `public` schema and only the `category` and `products` tables.
+2. **Grants and policies.** Run [`database/permissions.sql`](database/permissions.sql).
+   - It first inspects the existing grants and policies.
+   - It revokes everything from `PUBLIC`, `anon` and `authenticated`, then grants `SELECT` only.
+   - It keeps RLS on and creates one SELECT policy per table. The policies are created only if they are missing, so re-running the file adds no duplicates.
+     - `category`: `USING (true)`. The whole catalogue structure is public.
+     - `products`: `USING (is_available = true)`. Hidden products disappear from public reads.
+   - No INSERT, UPDATE or DELETE policies exist.
+3. **Verify inside the database.** Run [`database/role-tests.sql`](database/role-tests.sql). It uses `SET LOCAL ROLE anon` because the SQL Editor's own privileged role would hide permission problems.
+
+**Verified result** (local PostgreSQL output in [`docs/evidence/a8-permissions-and-role-tests.txt`](docs/evidence/a8-permissions-and-role-tests.txt)):
+
+| Role | Table | SELECT | INSERT | UPDATE | DELETE |
+|---|---|---|---|---|---|
+| anon | category | ✅ | ❌ | ❌ | ❌ |
+| anon | products | ✅ | ❌ | ❌ | ❌ |
+| authenticated | category | ✅ | ❌ | ❌ | ❌ |
+| authenticated | products | ✅ | ❌ | ❌ | ❌ |
+
+- As `anon`: 5 categories and 16 products are readable.
+- `UPDATE products` and `INSERT category` both fail with `permission denied` (42501).
+- Disabling *Gym Shaker Bottle* drops the visible count to 15 (rolled back afterwards).
+
+### Postman
+
+Import [`postman/CampusStore.postman_collection.json`](postman/CampusStore.postman_collection.json) and an environment based on [`postman/CampusStore.postman_environment.example.json`](postman/CampusStore.postman_environment.example.json).
+
+Requests use **No Auth** and send only the `apikey: {{SUPABASE_PUBLISHABLE_KEY}}` header. Each request has test assertions:
+
+1. GET all categories → 200, 5 rows
+2. GET all products → 200, 16 rows
+3. GET products with `category_id=eq.{{CATEGORY_ID}}` → only that category
+4. GET products with `price=lt.100&order=price.asc` → all under 100, ascending
+5. **PATCH** a product's price to its **current** value with the guest key → **401 / 42501 permission denied**
+6. GET the same product → price unchanged
+
+Fill in the redacted results table in [`docs/evidence/a8-postman.md`](docs/evidence/a8-postman.md) and put the screenshots in `docs/evidence/a8/`.
+
+### Exposure, privileges and row policies
+
+- **Table exposure** decides whether `/rest/v1/products` exists for the API at all. It is a routing switch, not a permission.
+- **Privileges (GRANT)** decide which *operations* a role may attempt. `anon` has `SELECT` only, so the PATCH fails before any row is considered.
+- **RLS policies** decide which *rows* a permitted operation can see. Even with `SELECT` granted, `anon` sees only rows where the policy is true, so unavailable products stay hidden. With RLS on and no policy, `anon` would see zero rows.
+- A successful query in the SQL Editor proves nothing about client access, because the editor runs as a privileged role. That's why the checks use `SET ROLE anon` and Postman with the publishable key.
