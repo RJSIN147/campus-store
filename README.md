@@ -13,6 +13,75 @@ npx expo start
 
 Open the app in Expo Go, an Android emulator or an iOS simulator. Type checking: `npx tsc --noEmit`. Linting: `npx expo lint`.
 
+## Screenshots
+
+| Home | Category grid (odd count) | Unknown category |
+|---|---|---|
+| ![Home](docs/screenshots/a5-home.png) | ![Category grid](docs/screenshots/a5-category-grid.png) | ![Not found](docs/screenshots/a5-category-not-found.png) |
+
+These were captured from the web build. The native app uses the same screens, with native tabs at the bottom.
+
+## Navigation flow
+
+```text
+Root Stack (src/app/_layout.tsx)
+├── (tabs)  native tabs, no Stack header
+│   ├── Home     /          header · controlled search preview · category grid
+│   └── Explore  /explore
+└── category/[id]   /category/:id   pushed on top of the tabs, Back returns to Home
+
+Home: tap a CategoryCard
+  → handleCategoryPress(category)
+  → router.push({ pathname: '/category/[id]', params: { id } })
+  → CategoryScreen:
+      useLocalSearchParams gives id
+      categories.find gives the category, or undefined (→ "Category not found")
+      products.filter gives the products, which may be empty (→ ListEmptyComponent)
+      a two-column FlatList renders a ProductCard for each product
+      ADD shows a product-specific Alert (no cart)
+```
+
+## Folder tree
+
+```text
+src/
+  app/
+    _layout.tsx            root Stack
+    (tabs)/
+      _layout.tsx          native tabs (AppTabs)
+      index.tsx            Home
+      explore.tsx          Explore (template screen)
+    category/
+      [id].tsx             dynamic category screen
+  components/
+    CategoryCard.tsx
+    ProductCard.tsx
+    app-tabs.tsx, …        template components
+  data/
+    categories.ts          Category type and local data
+    products.ts            Product type and local data
+docs/screenshots/
+```
+
+## TypeScript models
+
+```ts
+// src/data/categories.ts
+export type Category = { id: string; name: string; image: string };
+
+// src/data/products.ts
+export type Product = {
+  id: string;
+  categoryId: string; // must match a Category.id
+  name: string;
+  price: number;      // rupees, a number; the UI adds ₹
+  quantity: string;   // pack size, e.g. "750 ml"
+  image: string;
+};
+```
+
+One category has many products. Each product belongs to one category through `categoryId`.
+
 ## Milestones
 
 | Tag | Milestone |
@@ -21,6 +90,7 @@ Open the app in Expo Go, an Android emulator or an iOS simulator. Type checking:
 | `assignment-2` | Controlled search and reusable category grid |
 | `assignment-3` | Stack and Tabs navigation with a dynamic category route |
 | `assignment-4` | Typed products, category filtering and a reusable ProductCard |
+| `assignment-5` | Two-column FlatList catalogue with separate empty and not-found states |
 
 ## Assignment 1: static Home shell
 
@@ -102,3 +172,29 @@ src/app/_layout.tsx          root Stack
 - [x] ADD shows an alert with the right product name.
 - [x] Prices are numbers in the data and get the ₹ symbol only in the UI.
 - [x] `/category/999` still shows "Category not found".
+
+## Assignment 5: the complete browsing experience
+
+- **FlatList.** The category screen renders `categoryProducts` with a `FlatList`:
+  - `data={categoryProducts}`, `renderItem={({ item }) => …}`, `keyExtractor={item => item.id}` and `numColumns={2}`.
+  - `columnWrapperStyle` spaces each row.
+  - `ListHeaderComponent` shows the banner, the category name and the product count.
+- **Equal-width cards.** Each cell has a fixed width of `48.5%`. With an odd number of products, the last card keeps the same width instead of stretching across the row.
+- **Empty category.** `ListEmptyComponent` covers a valid category with no products: "Nothing on the shelf yet".
+- **Unknown category.** An unknown ID renders a separate view outside the `FlatList`, with "Category not found" and a Back to Home button.
+- **ADD.** The button still shows only the product-specific alert.
+
+### Test scenarios
+
+| # | Scenario | Steps | Expected |
+|---|---|---|---|
+| 1 | Home loads | Open the app | Header, search box and 5 category cards are visible |
+| 2 | Search preview | Type "  pens ", then tap ✕ | "Searching for: pens" appears; ✕ clears the text and the preview |
+| 3 | Category routing | Tap each of the 5 cards | The matching title, banner and 3 products appear |
+| 4 | Two-column grid | Open any category | Two cards per row; the third card has the same width |
+| 5 | ADD placeholder | Tap ADD on "Black Gel Pens" | Alert: "Black Gel Pens can't be added yet…" |
+| 6 | Empty category | Temporarily add `{ id: '6', name: 'Lab Supplies', … }` to `categories.ts`, open it, then remove it | "Nothing on the shelf yet" empty state, with header and "0 items available" |
+| 7 | Invalid ID | Open `/category/999` | A separate "Category not found" view and a Back to Home button |
+| 8 | Back and tabs | Open a category, press Back, switch to Explore and back | Returns to Home; tabs still work; the search text is still there |
+
+Scenario 6 was checked with the temporary category, which was then removed, as the brief allows.

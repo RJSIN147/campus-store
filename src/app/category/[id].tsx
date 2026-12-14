@@ -1,5 +1,5 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, FlatList, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import ProductCard from '@/components/ProductCard';
@@ -33,28 +33,45 @@ export default function CategoryScreen() {
       <Stack.Screen options={{ title: category?.name ?? 'Category' }} />
 
       {category ? (
-        <ScrollView contentContainerStyle={styles.content}>
-          <View style={styles.banner}>
-            <Image
-              source={{ uri: category.image }}
-              style={styles.bannerImage}
-              resizeMode="cover"
-              accessibilityLabel={`${category.name} category photo`}
-            />
-          </View>
-          <Text style={styles.title}>{category.name}</Text>
-          <Text style={styles.meta}>
-            {categoryProducts.length} {categoryProducts.length === 1 ? 'item' : 'items'} available
-          </Text>
-
-          <View style={styles.productGrid}>
-            {categoryProducts.map((product) => (
-              <View key={product.id} style={styles.productCell}>
-                <ProductCard product={product} onAdd={handleAdd} />
+        <FlatList
+          data={categoryProducts}
+          keyExtractor={(item) => item.id}
+          numColumns={2}
+          columnWrapperStyle={styles.row}
+          contentContainerStyle={styles.content}
+          showsVerticalScrollIndicator={false}
+          ListHeaderComponent={
+            <View style={styles.header}>
+              <View style={styles.banner}>
+                <Image
+                  source={{ uri: category.image }}
+                  style={styles.bannerImage}
+                  resizeMode="cover"
+                  accessibilityLabel={`${category.name} category photo`}
+                />
               </View>
-            ))}
-          </View>
-        </ScrollView>
+              <Text style={styles.title}>{category.name}</Text>
+              <Text style={styles.meta}>
+                {categoryProducts.length} {categoryProducts.length === 1 ? 'item' : 'items'}{' '}
+                available
+              </Text>
+            </View>
+          }
+          renderItem={({ item }) => (
+            <View style={styles.productCell}>
+              <ProductCard product={item} onAdd={handleAdd} />
+            </View>
+          )}
+          ListEmptyComponent={
+            <View style={styles.emptyBox}>
+              <Text style={styles.emptyEmoji}>📦</Text>
+              <Text style={styles.emptyTitle}>Nothing on the shelf yet</Text>
+              <Text style={styles.emptyText}>
+                {category.name} has no products right now. Check back after the next restock.
+              </Text>
+            </View>
+          }
+        />
       ) : (
         <View style={styles.centered}>
           <Text style={styles.notFoundEmoji}>🧭</Text>
@@ -82,6 +99,7 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: 20,
+    paddingBottom: 32,
   },
   banner: {
     width: '100%',
@@ -105,16 +123,42 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#5B6360',
   },
-  productGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    marginTop: 16,
-    marginHorizontal: -6,
-    rowGap: 12,
+  header: {
+    marginBottom: 16,
   },
+  row: {
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  // Fixed half-width cells keep every card the same size, including a lone last card
   productCell: {
-    width: '50%',
-    paddingHorizontal: 6,
+    width: '48.5%',
+  },
+  emptyBox: {
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E8DFCC',
+    borderStyle: 'dashed',
+    paddingVertical: 32,
+    paddingHorizontal: 24,
+  },
+  emptyEmoji: {
+    fontSize: 36,
+  },
+  emptyTitle: {
+    marginTop: 10,
+    fontSize: 17,
+    fontWeight: '700',
+    color: '#1C2321',
+  },
+  emptyText: {
+    marginTop: 6,
+    fontSize: 14,
+    lineHeight: 20,
+    color: '#5B6360',
+    textAlign: 'center',
   },
   centered: {
     flex: 1,
