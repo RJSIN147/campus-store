@@ -19,6 +19,7 @@ Open the app in Expo Go, an Android emulator or an iOS simulator. Type checking:
 |---|---|
 | `assignment-1` | Static Home shell |
 | `assignment-2` | Controlled search and reusable category grid |
+| `assignment-3` | Stack and Tabs navigation with a dynamic category route |
 
 ## Assignment 1: static Home shell
 
@@ -53,3 +54,27 @@ What the Home screen (`src/app/index.tsx`) shows:
 - [x] All five cards come from the array, and each shows its image and name.
 - [x] Each alert names the card that was tapped.
 - [x] The A1 header and layout are unchanged.
+
+## Assignment 3: category navigation
+
+```text
+src/app/_layout.tsx          root Stack
+  (tabs)/_layout.tsx         native tabs (Home, Explore)
+    index.tsx                Home  → /
+    explore.tsx              Explore → /explore
+  category/[id].tsx          one dynamic screen for every category → /category/:id
+```
+
+- **Navigation.** Home calls `useRouter()` at the top of the component. Tapping a card runs `router.push({ pathname: '/category/[id]', params: { id: category.id } })`, which replaces the A2 alert.
+- **Category screen.** It reads the ID with `useLocalSearchParams<{ id: string }>()` and looks it up with `categories.find(item => item.id === id)`.
+  - The header title is `category?.name ?? 'Category'`, set with `<Stack.Screen options={{ title }} />`.
+- **Valid ID.** The screen shows the category banner, its name and a "Products coming next" placeholder.
+- **Unknown ID.** `/category/999` shows "Category not found" and a "Back to Home" button instead of crashing.
+  - The button calls `router.back()`, or `router.replace('/')` when there is no history, such as after opening a deep link.
+
+### Test checklist
+
+- [x] Every category opens with its own title, image and ID.
+- [x] Home and Explore tabs still switch, and the category screen opens on the root Stack with a Back button.
+- [x] `/category/999` shows "Category not found". Back returns to Home.
+- [x] Search preview, clear button and the category grid from A1 and A2 still work.
